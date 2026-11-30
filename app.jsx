@@ -21,7 +21,7 @@ function getCookie(name) {
   return cookieValue;
 }
 
-const API_URL = "https://dbas.pythonanywhere.com";
+const API_URL = "https://dbas.pythonanywhere.com/";
 
 const obtenerUrlImagen = (url) => {
   if (!url) return '';
