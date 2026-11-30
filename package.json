@@ -5,10 +5,10 @@
   "description": "",
   "main": "app.js",
   "scripts": {
-  "dev": "vite",
-  "build": "vite build",
-  "predeploy": "npm run build",
-  "deploy": "gh-pages -d dist"
+    "dev": "vite",
+    "build": "vite build",
+    "predeploy": "npm run build",
+    "deploy": "gh-pages -d dist"
   },
   "repository": {
     "type": "git",
@@ -23,7 +23,8 @@
   "homepage": "https://github.com/iscluisguevara/Frontend-TRASHROUTES#readme",
   "dependencies": {
     "react": "^19.3.0",
-    "react-dom": "^19.3.0"
+    "react-dom": "^19.3.0",
+    "sweetalert": "^2.1.2"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^6.1.2",

@@ -1,7 +1,8 @@
 "use strict";
-import React, { useState, useEffect, useRef, StrictMode } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import ReactDOM from 'react-dom/client';
 import './styles.css';
+import swal from 'sweetalert';
 
 // ==========================================
 // 1. FUNCIONES AUXILIARES GLOBALES
@@ -21,14 +22,44 @@ function getCookie(name) {
   return cookieValue;
 }
 
-const API_URL = "https://dbas.pythonanywhere.com/";
+const API_URL = "https://dbas.pythonanywhere.com";
 
 const obtenerUrlImagen = (url) => {
   if (!url) return '';
   if (url.startsWith('http://') || url.startsWith('https://')) {
     return url;
   }
-  return `${API_URL}${url}`;
+  return `${API_URL}${url.startsWith('/') ? '' : '/'}${url}`;
+};
+
+const obtenerConfigAlerta = (incidencia) => {
+  switch ((incidencia || '').toUpperCase()) {
+    case 'ACCIDENTE':
+      return {
+        icon: 'error',
+        titulo: '🚨 Accidente Vial en la Ruta'
+      };
+    case 'FALLA':
+      return {
+        icon: 'warning',
+        titulo: '🛠️ Falla Mecánica en la Unidad'
+      };
+    case 'CLIMA':
+      return {
+        icon: 'info',
+        titulo: '🌧️ Aviso por Mal Clima'
+      };
+    case 'POSPUESTO':
+      return {
+        icon: 'warning',
+        titulo: '⏰ Ruta Pospuesta'
+      };
+    default:
+      return {
+        icon: 'warning',
+        titulo: '⚠️ Aviso del Camión'
+      };
+  }
 };
 
 const mostrarVistaPrevia = (e) => {
@@ -61,12 +92,40 @@ async function mandar_ubicacion(longitude, latitude, colonia, calle, codigoposta
         codigopostal: codigopostal,
       })
     });
+
     if (peticion.status === 200) {
-      alert("Se guardó con éxito la ubicación");
+      if (colonia === "Zona Chofer") {
+        swal({
+          title: "Posición actualizada",
+          text: "Ubicación del camión sincronizada en el mapa.",
+          icon: "success",
+          timer: 1500,
+          buttons: false
+        });
+      } else {
+        swal({
+          title: "¡Ubicación guardada!",
+          text: `Se registró tu ubicación en ${calle}${colonia ? `, ${colonia}` : ''}.`,
+          icon: "success",
+          button: "Aceptar"
+        });
+      }
+    } else {
+      swal({
+        title: "No se pudo guardar",
+        text: "El servidor no pudo registrar la ubicación. Intenta de nuevo.",
+        icon: "error",
+        button: "Cerrar"
+      });
     }
   } catch (error) {
     console.error("Error de conexión:", error);
-    alert("No se pudo conectar con el servidor de Django.");
+    swal({
+      title: "Error de conexión",
+      text: "No se pudo conectar con el servidor de Django.",
+      icon: "error",
+      button: "Cerrar"
+    });
   }
 }
 
@@ -98,9 +157,9 @@ function animarCamion(marker, puntosRuta) {
       marker.setLatLng(puntosRuta[index]);
       index++;
     } else {
-      index = 0; 
+      index = 0;
     }
-  }, 3000); 
+  }, 3000);
 }
 
 
@@ -154,7 +213,12 @@ function ModalReporte({ isOpen, onClose, onSave }) {
     const archivo = formData.get('imagen');
 
     if (!archivo || archivo.size === 0) {
-      alert("Debe adjuntar una imagen.");
+      swal({
+        title: "Imagen faltante",
+        text: "Debes adjuntar una fotografía antes de publicar el reporte.",
+        icon: "warning",
+        button: "Entendido"
+      });
       return;
     }
 
@@ -167,7 +231,12 @@ function ModalReporte({ isOpen, onClose, onSave }) {
       });
     } catch (error) {
       console.error("Error al comprimir la imagen:", error);
-      alert("No se pudo procesar la foto. Intenta con otra imagen.");
+      swal({
+        title: "Error al procesar foto",
+        text: "No se pudo procesar la foto. Intenta con otra imagen.",
+        icon: "error",
+        button: "Cerrar"
+      });
     }
   };
 
@@ -210,7 +279,12 @@ function VistaPerfil({ setVistaActual }) {
         });
         const data = await peticion.json();
         if (!peticion.ok && data.requiere_ubicacion) {
-          alert("⚠️ " + data.mensaje);
+          swal({
+            title: "Ubicación requerida",
+            text: data.mensaje,
+            icon: "warning",
+            button: "Ir al mapa"
+          });
           setVistaActual('home');
           return;
         }
@@ -244,12 +318,12 @@ function VistaPerfil({ setVistaActual }) {
       <h2 style={{ color: '#1abc9c', marginBottom: '20px' }}>📋 Mis Reportes</h2>
       {datosPerfil.reportes && datosPerfil.reportes.length > 0 ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-          {datosPerfil.reportes.map((reporte) => (
-            <div key={reporte.id} style={{ backgroundColor: '#1a222f', borderRadius: '15px', padding: '20px', boxShadow: '0 4px 6px rgba(0,0,0,0.3)' }}>
+          {datosPerfil.reportes.map((reporte, index) => (
+            <div key={reporte.id || index} style={{ backgroundColor: '#1a222f', borderRadius: '15px', padding: '20px', boxShadow: '0 4px 6px rgba(0,0,0,0.3)' }}>
               <h3 style={{ marginTop: 0, marginBottom: '10px' }}>{reporte.titulo}</h3>
               <p style={{ marginBottom: '15px', fontSize: '16px', lineHeight: '1.5' }}>{reporte.texto}</p>
               <div style={{ color: '#94a3b8', fontSize: '14px', marginBottom: '15px' }}>
-                <p style={{ margin: '0' }}>📍 {reporte.calle}, {reporte.colonia}</p>
+                <p style={{ margin: '0' }}>📍 {reporte.calle}{reporte.colonia ? `, ${reporte.colonia}` : ''}</p>
               </div>
               {reporte.imagen && <img src={obtenerUrlImagen(reporte.imagen)} alt="Foto del reporte" style={{ width: '100%', maxHeight: '400px', objectFit: 'cover', borderRadius: '10px', marginTop: '10px' }} />}
             </div>
@@ -301,27 +375,21 @@ function PanelChofer({ setVistaActual }) {
 
   // 2. Inicializar mapa y trazar ruta inteligente
   useEffect(() => {
-    // FRENO 1: No hacer nada si no hay camión
     if (!camion) return;
 
-    // FRENO 2: Asegurar que el contenedor HTML existe antes de llamar a Leaflet
     const mapContainer = document.getElementById('mapa-chofer');
     if (!mapContainer) return;
 
-    // FRENO 3: Validar coordenadas (Evita el error 'lat')
-    let centro = [25.8655, -97.5115]; // Coordenadas por defecto (Tecnológico)
+    let centro = [25.8655, -97.5115];
     let coordenadas = [];
 
     try {
-      // 1. Convertir el JSON (maneja tanto string como objeto ya convertido)
       const centroParsed = typeof camion.centro_mapa === 'string' ? JSON.parse(camion.centro_mapa) : camion.centro_mapa;
       const coordParsed = typeof camion.ruta_coordenadas === 'string' ? JSON.parse(camion.ruta_coordenadas) : camion.ruta_coordenadas;
 
-      // 2. Extraer los arreglos usando las llaves exactas que definiste en Django
       const arregloCentro = centroParsed.coordenadas || centroParsed;
       const arregloRuta = coordParsed.rutaCoordenadas || coordParsed;
 
-      // 3. Validar longitud y asignar
       if (arregloCentro && arregloCentro.length === 2) {
         centro = arregloCentro;
       }
@@ -333,7 +401,6 @@ function PanelChofer({ setVistaActual }) {
       console.warn("Error leyendo coordenadas de Django, usando valores por defecto.");
     }
 
-    // Inicializar mapa de forma segura
     if (!mapRefChofer.current) {
       mapRefChofer.current = window.L.map('mapa-chofer').setView(centro, 14);
       window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(mapRefChofer.current);
@@ -346,7 +413,6 @@ function PanelChofer({ setVistaActual }) {
       routingControlRef.current = null;
     }
 
-    // Trazar ruta solo si hay coordenadas válidas
     if (coordenadas.length > 0 && coordenadas[0] != null) {
       const puntosRuta = coordenadas.map(coord => window.L.latLng(coord[0], coord[1]));
 
@@ -361,12 +427,10 @@ function PanelChofer({ setVistaActual }) {
       }).addTo(mapRefChofer.current);
 
       const markerChofer = window.L.marker(puntosRuta[0], { icon: iconoCamion }).addTo(mapRefChofer.current);
-      
+
       mapRefChofer.current.on('click', (e) => {
         const { lat, lng } = e.latlng;
         markerChofer.setLatLng([lat, lng]);
-        
-        // Guardar la nueva posición en la base de datos de Django
         mandar_ubicacion(lng, lat, "Zona Chofer", "Ruta Activa", camion.codigo_postal || "87470");
       });
     }
@@ -380,9 +444,8 @@ function PanelChofer({ setVistaActual }) {
     };
   }, [camion]);
 
-  // 3. Emitir la alerta
+  // 3. Emitir la alerta desde el chofer
   const enviarAlerta = async (tipoIncidencia) => {
-    // Si no tienes el codigo postal en el modelo de Django, usa uno por defecto o asegúrate de agregarlo
     const codigoPostal = camion.codigo_postal || "87470";
 
     const payload = {
@@ -402,12 +465,27 @@ function PanelChofer({ setVistaActual }) {
       });
       const data = await response.json();
       if (response.ok) {
-        alert(`¡Alerta enviada con éxito a los ciudadanos del C.P. ${codigoPostal}!`);
+        swal({
+          title: "¡Alerta enviada!",
+          text: `Notificación enviada con éxito a los ciudadanos del C.P. ${codigoPostal}.`,
+          icon: "success",
+          button: "Aceptar"
+        });
       } else {
-        alert("Error: " + data.error);
+        swal({
+          title: "No se pudo enviar",
+          text: data.error || "Ocurrió un error al emitir la alerta.",
+          icon: "error",
+          button: "Cerrar"
+        });
       }
     } catch (error) {
-      alert("Error de conexión con el servidor");
+      swal({
+        title: "Error de conexión",
+        text: "No se pudo conectar con el servidor.",
+        icon: "error",
+        button: "Cerrar"
+      });
     }
   };
 
@@ -428,11 +506,9 @@ function PanelChofer({ setVistaActual }) {
 
       <select
         value={camion.id_ruta}
-        // CAMBIO 1: Usar listaCamiones en lugar de CAMIONES_DISPONIBLES
         onChange={(e) => setCamion(listaCamiones.find(c => String(c.id_ruta) === String(e.target.value)))}
         style={{ width: '100%', padding: '12px', marginBottom: '20px', borderRadius: '8px', fontSize: '16px' }}
       >
-        {/* CAMBIO 2: Mapear sobre listaCamiones en lugar de CAMIONES_DISPONIBLES */}
         {listaCamiones.map(c => (
           <option key={c.id_ruta} value={c.id_ruta}>
             {c.mombre_ruta}
@@ -459,7 +535,6 @@ function PanelChofer({ setVistaActual }) {
 // 3. COMPONENTE PRINCIPAL (APP)
 // ==========================================
 function App() {
-  // --- ESTADOS GLOBALES ---
   const [vistaActual, setVistaActual] = useState(() => {
     if (!localStorage.getItem('token')) return 'login';
     return localStorage.getItem('vistaActual') || 'home';
@@ -474,17 +549,14 @@ function App() {
   const [reportes, setReportes] = useState([]);
   const [zonaActual, setZonaActual] = useState('Buscando...');
 
-  // Referencias para el Mapa
   const mapRef = useRef(null);
   const markerRef = useRef(null);
 
-  // Función auxiliar para cambiar de vista y recordarla al recargar (F5)
   const cambiarVista = (nuevaVista) => {
     setVistaActual(nuevaVista);
     localStorage.setItem('vistaActual', nuevaVista);
   };
 
-  // Función reutilizable para descargar y actualizar la lista de reportes
   const cargarListaReportes = async () => {
     try {
       const response = await fetch(API_URL + '/api/listar-reporte/', {
@@ -500,7 +572,6 @@ function App() {
     }
   };
 
-  // --- EFECTOS (Ciclo de vida) ---
   useEffect(() => {
     const verificarUbicacionInicial = async () => {
       const token = localStorage.getItem('token');
@@ -514,14 +585,13 @@ function App() {
     verificarUbicacionInicial();
   }, []);
 
-  // Si el usuario entra a 'reportes' o recarga la página (F5) estando ahí, los carga automáticamente
   useEffect(() => {
     if (vistaActual === 'reportes' && localStorage.getItem('token')) {
       cargarListaReportes();
     }
   }, [vistaActual]);
 
-  // --- POLLING DE ALERTAS PARA CIUDADANOS ---
+  // --- POLLING DE ALERTAS RECIBIDAS PARA CIUDADANOS ---
   useEffect(() => {
     if (vistaActual !== 'home' || localStorage.getItem('es_chofer') === 'true') return;
 
@@ -536,8 +606,15 @@ function App() {
           const ultimaAlertaVista = localStorage.getItem('ultimaAlertaVista');
 
           if (data.hay_alerta && ultimaAlertaVista !== data.mensaje) {
-            alert(`⚠️ AVISO DEL CAMIÓN: ${data.mensaje}`);
             localStorage.setItem('ultimaAlertaVista', data.mensaje);
+            const configAlerta = obtenerConfigAlerta(data.incidencia);
+
+            swal({
+              title: configAlerta.titulo,
+              text: data.mensaje,
+              icon: configAlerta.icon,
+              button: "Entendido"
+            });
           }
         }
       } catch (error) {
@@ -558,7 +635,6 @@ function App() {
         let longitud = -97.505796;
         let ubicacionEncontrada = false;
 
-        // --- A. OBTENER UBICACIÓN GUARDADA DEL CIUDADANO ---
         try {
           const response = await fetch(API_URL + '/api/obtener-reporte-ubicacion/', {
             method: 'GET',
@@ -580,7 +656,6 @@ function App() {
           console.error("Error al obtener la ubicación guardada:", error);
         }
 
-        // --- B. CREAR EL MAPA BASE ---
         const mapContainer = document.getElementById('map');
         if (!mapContainer || mapRef.current) return;
 
@@ -593,7 +668,6 @@ function App() {
           markerRef.current = window.L.marker([latitud, longitud]).addTo(mapRef.current);
         }
 
-        // --- C. OBTENER NOMBRE DE LA CALLE (Nominatim) ---
         try {
           const urlNominatim = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitud}&lon=${longitud}`;
           const respuestaNominatim = await fetch(urlNominatim);
@@ -604,7 +678,6 @@ function App() {
           console.error("Error al obtener la dirección desde Nominatim:", error);
         }
 
-        // --- D. DIBUJAR RUTA Y SINCRONIZAR CAMIÓN ---
         try {
           const peticionRutas = await fetch(API_URL + '/api/obtener-rutas-camion/', {
             headers: { 'Authorization': `Token ${localStorage.getItem('token')}` }
@@ -667,7 +740,6 @@ function App() {
       inicializarMapa();
     }
 
-    // --- E. LIMPIEZA AL DESMONTAR ---
     return () => {
       if (temporizadorChofer) {
         clearInterval(temporizadorChofer);
@@ -715,6 +787,12 @@ function App() {
             await mandar_ubicacion(longitud, latitud, colonia, calle, codigoPostal);
           } catch (err) {
             console.error("Error procesando coordenadas:", err);
+            swal({
+              title: "Error de ubicación",
+              text: "No se pudieron procesar tus coordenadas.",
+              icon: "error",
+              button: "Cerrar"
+            });
           } finally {
             setCargando(false);
           }
@@ -722,21 +800,45 @@ function App() {
         (error) => {
           console.error("Error al obtener la ubicación:", error.message);
           setCargando(false);
-          alert("No se pudo obtener tu ubicación. Verifica los permisos del navegador.");
+          swal({
+            title: "GPS bloqueado o sin señal",
+            text: "No se pudo obtener tu ubicación. Verifica los permisos del navegador.",
+            icon: "warning",
+            button: "Entendido"
+          });
         },
         { enableHighAccuracy: true, timeout: 50000, maximumAge: 0 }
       );
     } else {
-      console.error("Tu navegador no soporta la geolocalización.");
+      swal({
+        title: "Navegador no compatible",
+        text: "Tu navegador no soporta la geolocalización.",
+        icon: "error",
+        button: "Cerrar"
+      });
     }
   }
 
   const generarReporte = async () => {
-    const tieneUbicacionUsuario = await tiene_ubicacion_usuario();
-    if (tieneUbicacionUsuario === true) {
-      setIsModalOpen(true);
-    } else {
-      alert('Tienes que guardar primero tu ubicacion');
+    try {
+      const tieneUbicacionUsuario = await tiene_ubicacion_usuario();
+      if (tieneUbicacionUsuario === true) {
+        setIsModalOpen(true);
+      } else {
+        swal({
+          title: "Ubicación requerida",
+          text: "Tienes que guardar primero tu ubicación antes de generar un reporte.",
+          icon: "warning",
+          button: "Entendido"
+        });
+      }
+    } catch (error) {
+      swal({
+        title: "Error de conexión",
+        text: "No se pudo verificar tu ubicación en el servidor.",
+        icon: "error",
+        button: "Cerrar"
+      });
     }
   };
 
@@ -758,17 +860,30 @@ function App() {
       const response = await fetch(url, config);
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({ error: "Respuesta del servidor no válida" }));
-        alert(`⚠️ Error de Django (${response.status}): ${JSON.stringify(errorData)}`);
+        swal({
+          title: `Error de Django (${response.status})`,
+          text: errorData.mensaje || errorData.error || JSON.stringify(errorData),
+          icon: "error",
+          button: "Cerrar"
+        });
         return;
       }
 
-      alert("¡Su reporte se ha guardado exitosamente!");
+      swal({
+        title: "¡Reporte guardado!",
+        text: "Su reporte se ha guardado exitosamente.",
+        icon: "success",
+        button: "Aceptar"
+      });
       setIsModalOpen(false);
-
-      // Refresca la lista automáticamente sin necesidad de salir y volver a entrar
       await cargarListaReportes();
     } catch (error) {
-      alert("❌ Error al enviar la petición: " + error.message);
+      swal({
+        title: "Error al enviar",
+        text: "Error al enviar la petición: " + error.message,
+        icon: "error",
+        button: "Cerrar"
+      });
     } finally {
       setCargando(false);
     }
@@ -797,12 +912,33 @@ function App() {
         localStorage.setItem('nombre', respuesta.nombre);
         localStorage.setItem('correo', respuesta.correo);
         localStorage.setItem('es_chofer', respuesta.es_chofer ? 'true' : 'false');
+
+        swal({
+          title: `¡Bienvenido, ${respuesta.nombre}!`,
+          text: respuesta.es_chofer
+            ? "Accediendo a la consola operativa."
+            : "Inicio de sesión exitoso.",
+          icon: "success",
+          timer: 1600,
+          buttons: false
+        });
+
         cambiarVista('home');
       } else {
-        alert(respuesta.error || "Correo o contraseña incorrectos");
+        swal({
+          title: "Acceso denegado",
+          text: respuesta.error || "Correo o contraseña incorrectos.",
+          icon: "warning",
+          button: "Intentar de nuevo"
+        });
       }
     } catch (error) {
-      alert("No se pudo conectar con el servidor de Django.");
+      swal({
+        title: "Error de conexión",
+        text: "No se pudo conectar con el servidor de Django.",
+        icon: "error",
+        button: "Cerrar"
+      });
     } finally {
       setCargando(false);
     }
@@ -820,7 +956,12 @@ function App() {
     const passwordConfirmInput = document.getElementById('reg-password-confirm').value;
 
     if (passwordInput !== passwordConfirmInput) {
-      alert("Las contraseñas no coinciden");
+      swal({
+        title: "Contraseñas distintas",
+        text: "Las contraseñas no coinciden.",
+        icon: "warning",
+        button: "Corregir"
+      });
       return;
     }
 
@@ -842,12 +983,31 @@ function App() {
         localStorage.setItem('nombre', respuesta.nombre);
         localStorage.setItem('correo', respuesta.correo);
         localStorage.setItem('es_chofer', 'false');
+
+        swal({
+          title: `¡Cuenta creada, ${respuesta.nombre}!`,
+          text: "Registro completado con éxito.",
+          icon: "success",
+          timer: 1600,
+          buttons: false
+        });
+
         cambiarVista('home');
       } else {
-        alert(JSON.stringify(respuesta));
+        swal({
+          title: "Error en el registro",
+          text: JSON.stringify(respuesta),
+          icon: "warning",
+          button: "Revisar"
+        });
       }
     } catch (error) {
-      alert("No se pudo conectar con el servidor de Django.");
+      swal({
+        title: "Error de conexión",
+        text: "No se pudo conectar con el servidor de Django.",
+        icon: "error",
+        button: "Cerrar"
+      });
     } finally {
       setCargando(false);
     }
@@ -1037,4 +1197,4 @@ ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <App />
   </React.StrictMode>
-);  
+);
